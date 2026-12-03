@@ -1,18 +1,28 @@
 #!/usr/bin/env bash
 
-default_find="command find $HOME -mindepth 1 -maxdepth 1 -type d"
-
 if [[ $# -eq 1 ]]; then
   selected=$1
+elif [[ -n $FZF_CTRL_T_COMMAND ]]; then
+  selected=$(bash -c "$FZF_CTRL_T_COMMAND" | fzf)
 else
-  selected=$(${FZF_CTRL_T_COMMAND:-default_find} | fzf)
+  selected=$(command find "$HOME" -mindepth 1 -maxdepth 1 -type d | fzf)
 fi
 
 if [[ -z $selected ]]; then
   exit 0
 fi
 
-selected_name=$(basename "$selected" | tr . _)
+selected_name=$(basename -- "$selected")
+
+if [[ -f $selected/.git ]] &&
+  common_dir=$(git -C "$selected" rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
+  repo_name=${common_dir##*/}
+  if [[ $repo_name == ?*.git && $(git --git-dir="$common_dir" rev-parse --is-bare-repository 2>/dev/null) == true ]]; then
+    selected_name="${repo_name%.git}_$selected_name"
+  fi
+fi
+
+selected_name=${selected_name//./_}
 
 if [[ -z $TMUX ]]; then
   tmux new-session -As "$selected_name" -c "$selected"
